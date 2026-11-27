@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Service Changed after a firmware update**: phones keep the GATT handles of a bonded device in cache, so an
+  update that moves the services (for instance debug ↔ release on the T1000-A, where the debug console comes before
+  the companion service) left the app writing to the wrong handles (MeshCore Open could no longer read contacts or
+  messages, found 2026-11-27). At stack start the core now compares a fingerprint of the image with the one kept in
+  NVDS (tag `NV_TAG_APP(0x3F01)`); on a new image it calls `ble_gatts_service_changed()`, which flags every bond,
+  and the stack sends the Service Changed indication to each bonded device at its next connection. New
+  `gr551x_ble_image_changed()` / `gr551x_ble_image_fingerprint()`; linker symbol `__gr551x_image_end`.
+
 ## 1.0.0-rc.2
 
 Same platform code as rc.1. New candidate because the MeshCore T1000-A companion built on it changed: it now

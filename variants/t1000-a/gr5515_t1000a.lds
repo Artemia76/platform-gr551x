@@ -83,6 +83,8 @@ SECTIONS
         . = ALIGN(128);
         *(FPB*)
     } > RAM
+    /* Fin de l'image en Flash (dernière section chargée) : empreinte de l'image, gr551x_ble.cpp */
+    __gr551x_image_end = LOADADDR(.my_section) + SIZEOF(.my_section);
 
     .bss :
     {
