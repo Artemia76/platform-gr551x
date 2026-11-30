@@ -29,6 +29,7 @@ OTA_CTRL = 'a6ed0404' + GOODIX
 # service a6ed0701, 0702 = write-without-response + notify, 0703 = write-without-response
 SEEED_OTA_A = 'a6ed0702' + GOODIX
 SEEED_OTA_B = 'a6ed0703' + GOODIX
+FAST_DFU_BYTES_PER_SEC = 8192  # below Goodix's reported 70 kbps internal-flash throughput
 
 # Firmware Seeed d'origine : service « Transparent UART » Microchip/ISSC, canal des commandes AT
 SEEED_SVC = '49535343-fe7d-4ae5-8fa9-9fafd205e455'
@@ -242,6 +243,7 @@ class FastDfu:
         self.c = client
         self.acks = asyncio.Queue()
         self.paused = asyncio.Event()
+        self.bytes_sent = 0
 
     def _on_notify(self, _h, data):
         data = bytes(data)
@@ -268,12 +270,23 @@ class FastDfu:
     async def cmd(self, op, params=b'', timeout=5.0):
         await self.post(op, params)
         while True:
-            a = await self.ack(timeout)
+            try:
+                a = await self.ack(timeout)
+            except DfuError as e:
+                name = {self.FLUSH: 'FLUSH', self.VERIFY: 'VERIFY'}.get(op, f'command {op:#x}')
+                raise DfuError(f'{name}: {e}; sent={self.bytes_sent} bytes, paused={self.paused.is_set()}') from e
             if a and a[0] == op:
                 return a
             if a and a[0] in (self.PAUSE, self.RESUME):
                 continue
             raise DfuError(f'acquittement inattendu pour {op:#x} : {a.hex()}')
+
+    async def ready(self):
+        deadline = time.monotonic() + 20
+        while self.paused.is_set():
+            if time.monotonic() >= deadline:
+                raise DfuError(f'RESUME timeout; sent={self.bytes_sent} bytes')
+            await asyncio.sleep(0.01)
 
 
 async def fast_flash(c, a, img, tail):
@@ -314,14 +327,20 @@ async def fast_flash(c, a, img, tail):
     mtu = max(20, c.mtu_size - 3)
     t0, sent = time.time(), 0
     if ver >= 3:
+        # BlueZ queues write-without-response data; leave the 4 KiB bootloader buffer time to drain.
+        next_send = time.monotonic()
         while sent < len(img):
-            while d.paused.is_set():
-                await asyncio.sleep(0.01)
+            await asyncio.sleep(max(0, next_send - time.monotonic()))
+            await d.ready()
             chunk = img[sent:sent + mtu]
             await c.write_gatt_char(SEEED_OTA_B, chunk, response=False)
             sent += len(chunk)
+            d.bytes_sent = sent
+            next_send = max(next_send, time.monotonic()) + len(chunk) / FAST_DFU_BYTES_PER_SEC
             if sent % (mtu * 50) < mtu:
                 print(f'\r  {sent * 100 // len(img):3d} %', end='', flush=True)
+        await asyncio.sleep(max(0, next_send - time.monotonic()))
+        await d.ready()
     else:
         while sent < len(img):
             block = img[sent:sent + bufsize]
@@ -332,6 +351,7 @@ async def fast_flash(c, a, img, tail):
             if r[0] != d.NEXT_BUFFER:
                 raise DfuError(f'écriture : réponse {r.hex()}')
             print(f'\r  {sent * 100 // len(img):3d} %', end='', flush=True)
+    print(f'\r  100 % ({sent}/{len(img)} bytes queued); awaiting FLUSH', flush=True)
     await d.cmd(d.FLUSH, timeout=20)
     print(f'\nécrit en {time.time() - t0:.1f} s')
     await asyncio.sleep(0.2)
