@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.0.0-rc.3
+
+New candidate: one platform change (below) and a change in the MeshCore T1000-A companion built on it. Its periodic
+GNSS window now lasts at most 2 min (was 5) and, after a 2D fix, waits 30 s for a 3D fix instead of staying on up to
+the limit: indoors the GNSS was on 16.9 % of the time on 2026-11-29, 7.0 % on 2026-12-03 with the change. The week
+of daily use before 1.0.0 starts again.
+
 - **Service Changed after a firmware update**: phones keep the GATT handles of a bonded device in cache, so an
   update that moves the services (for instance debug ↔ release on the T1000-A, where the debug console comes before
   the companion service) left the app writing to the wrong handles (MeshCore Open could no longer read contacts or
