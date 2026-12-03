@@ -28,6 +28,15 @@ sdk_err_t gr551x_ble_init_error(void);                       /* erreur de ble_st
 void gr551x_ble_stop(void);
 int  gr551x_ble_stopped(void);
 
+/* Changement de base GATT : Android (et iOS) gardent en cache les poignées GATT d'un appareil lié ; si une mise à
+ * jour du firmware change la base (services ajoutés, retirés ou déplacés), le téléphone écrit et lit aux mauvaises
+ * poignées. Au démarrage de la pile, le cœur compare une empreinte de l'image à celle mémorisée en NVDS ; si elle a
+ * changé, ble_gatts_service_changed() marque toutes les liaisons et la pile envoie l'indication « Service Changed »
+ * (0x2A05) à chaque appareil lié à sa prochaine connexion, qui redécouvre alors les services.
+ * Renvoie 1 si l'image a changé à ce démarrage (indication programmée), 0 sinon. */
+int      gr551x_ble_image_changed(void);
+uint32_t gr551x_ble_image_fingerprint(void);
+
 /* Interne au cœur */
 void gr551x_ble_begin(void);
 
