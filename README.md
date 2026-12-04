@@ -28,6 +28,23 @@ framework = arduino
   flash without this check. If PlatformIO's Python lacks `unicorn`, `pyelftools` and `pytest`, point
   `T1000_TWIN_PYTHON` to an interpreter that has them.
 
+### Windows
+
+`tools/t1000_ble.py` also runs on Windows (bleak's WinRT backend), tested on Windows 11 with Python 3.14 and
+bleak 3.1 from the stock Seeed firmware of a T1000-B:
+
+```
+python tools/t1000_ble.py at "AT+VER=?"                  # after a long press on the button
+python tools/t1000_ble.py at AT+DFU_ENTER
+python tools/t1000_ble.py flash firmware_dfu.bin --name SENSECAP_GR_DFU
+```
+
+- Clone and build in a short path (for instance `C:\src\...`): from a deep folder, Git and the build go past
+  the 260-character path limit (`Filename too long`).
+- Outside the T1000A repository the digital twin needs the SDK: set `GR551X_SDK` to
+  `%USERPROFILE%\.platformio\packages\framework-gr551x-sdk` and `T1000_TWIN_DIR` to the twin's folder.
+- Not tried on Windows yet: `pio run -t upload` and `flash --enter-dfu`.
+
 ## Layout
 
 | Path | Content |
