@@ -549,10 +549,13 @@ async def flash_once(c, a, img, tail, img_info):
 
 def bluez_forget(address):
     """Retire l'appareil du cache BlueZ (nom, services) pour qu'il soit redécouvert tel quel.
-    Sans effet hors Linux (pas de bluetoothctl)."""
+    Sans effet hors Linux (pas de bluetoothctl). Sous Linux sans bluetoothctl : un avis, et on continue."""
     if not sys.platform.startswith('linux'):
         return
-    subprocess.run(['bluetoothctl', 'remove', address], capture_output=True, timeout=10)
+    try:
+        subprocess.run(['bluetoothctl', 'remove', address], capture_output=True, timeout=10)
+    except FileNotFoundError:
+        print(f'bluetoothctl introuvable : {address} reste dans le cache BlueZ (ancien nom possible)', flush=True)
 
 
 async def at_session(name, cmds, timeout):
