@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`t1000_ble.py` on Windows**: the tool assumed BlueZ. Outside Linux it now uses bleak's default scanner (the
+  BlueZ scan filters do not exist there) and skips `bluetoothctl remove`; on Windows it reads the GATT services
+  from the device instead of the cache, since the Seeed bootloader keeps the application's address. Tested on
+  Windows 11: `scan`, `gatt`, `at` and `flash` from the stock Seeed firmware of a T1000-B (hardware V1.6, firmware
+  V2.8). On Linux the only change is that a missing `bluetoothctl` now prints a notice instead of stopping the tool.
+
 ## 1.0.0-rc.3
 
 New candidate: one platform change (below) and a change in the MeshCore T1000-A companion built on it. Its periodic

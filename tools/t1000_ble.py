@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Outil BLE pour le SenseCAP T1000-A (PC Linux / BlueZ, bibliothèque bleak).
+"""Outil BLE pour le SenseCAP T1000-A (PC Linux / BlueZ ou Windows, bibliothèque bleak).
 
 Sous-commandes :
   scan [-t s]                    liste les appareils BLE visibles (nom, adresse, RSSI)
@@ -44,7 +44,10 @@ def scanner(cb):
     """Scanner BLE qui voit chaque annonce. Par défaut (bleak : DuplicateData=False), BlueZ ne signale plus un
     appareil déjà en cache dont l'annonce n'a pas changé, et les contrôleurs à filtre de doublons strict
     (Intel…) ne le rapportent qu'une fois par session de scan : un bootloader déjà vu restait invisible.
-    Un filtre RSSI fait passer BlueZ en « service discovery », où le noyau relance périodiquement le scan."""
+    Un filtre RSSI fait passer BlueZ en « service discovery », où le noyau relance périodiquement le scan.
+    Hors Linux (Windows : WinRT signale chaque annonce), ces filtres n'existent pas : scanner par défaut."""
+    if not sys.platform.startswith('linux'):
+        return BleakScanner(cb)
     return BleakScanner(cb, bluez={'filters': {'RSSI': -127, 'DuplicateData': True}})
 
 
@@ -102,7 +105,9 @@ async def connect(name, timeout, address=None, services=None, exclude=()):
         dev, adv = await wait_for(name, max(1.0, deadline - time.time()), address, services, exclude)
         print(f'trouvé : {adv.local_name} {dev.address} rssi={adv.rssi} services_pub={adv.service_uuids}',
               flush=True)
-        c = BleakClient(dev, timeout=10)
+        # Windows garde en cache les services GATT d'une adresse : le bootloader Seeed a celle de l'application
+        kw = {'winrt': {'use_cached_services': False}} if sys.platform == 'win32' else {}
+        c = BleakClient(dev, timeout=10, **kw)
         try:
             await c.connect()
             print(f'connecté, MTU={c.mtu_size}', flush=True)
@@ -543,8 +548,14 @@ async def flash_once(c, a, img, tail, img_info):
 # ---------------------------------------------------------------- AT (firmware Seeed)
 
 def bluez_forget(address):
-    """Retire l'appareil du cache BlueZ (nom, services) pour qu'il soit redécouvert tel quel."""
-    subprocess.run(['bluetoothctl', 'remove', address], capture_output=True, timeout=10)
+    """Retire l'appareil du cache BlueZ (nom, services) pour qu'il soit redécouvert tel quel.
+    Sans effet hors Linux (pas de bluetoothctl). Sous Linux sans bluetoothctl : un avis, et on continue."""
+    if not sys.platform.startswith('linux'):
+        return
+    try:
+        subprocess.run(['bluetoothctl', 'remove', address], capture_output=True, timeout=10)
+    except FileNotFoundError:
+        print(f'bluetoothctl introuvable : {address} reste dans le cache BlueZ (ancien nom possible)', flush=True)
 
 
 async def at_session(name, cmds, timeout):
